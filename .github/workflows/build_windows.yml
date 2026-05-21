@@ -2,8 +2,8 @@ name: Build Windows EXE
 
 on:
   push:
-    branches: [ "main", "master" ] # بيشتغل لما ترفع الكود على الماين
-  workflow_dispatch: # بيسمح لك تشغله يدوي من جيت هاب
+    branches: [ "main", "master" ]
+  workflow_dispatch:
 
 jobs:
   build:
@@ -28,15 +28,8 @@ jobs:
       - name: Build Windows
         run: flutter build windows --release
 
-      - name: Archive Release
-        uses: thedoctor0/zip-release@main
-        with:
-          type: 'zip'
-          filename: 'listenly_ai_tool_windows.zip'
-          directory: 'build/windows/runner/Release/'
-
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: windows-release-zip
-          path: listenly_ai_tool_windows.zip
+          name: listenly-windows-app
+          path: build/windows/x64/runner/Release/
