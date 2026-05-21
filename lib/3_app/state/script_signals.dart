@@ -16,6 +16,29 @@ import '../../core/di/service_locator.dart';
 import '../../2_domain/repositories/draft_repository.dart';
 import 'dashboard_signals.dart';
 
+enum LineStatus { correct, warning, error }
+
+class ScriptMetrics {
+  final int totalWordCount;
+  final Map<String, int> sentenceCountPerSpeaker;
+  final List<LineStatus> lineStatuses;
+  final bool isValid;
+
+  ScriptMetrics({
+    required this.totalWordCount,
+    required this.sentenceCountPerSpeaker,
+    required this.lineStatuses,
+    required this.isValid,
+  });
+
+  factory ScriptMetrics.empty() => ScriptMetrics(
+        totalWordCount: 0,
+        sentenceCountPerSpeaker: {},
+        lineStatuses: [],
+        isValid: true,
+      );
+}
+
 class ScriptState {
   final _draftRepository = sl<DraftRepository>();
   final _generateScriptUseCase = sl<GenerateScriptUseCase>();
@@ -28,12 +51,108 @@ class ScriptState {
   final subtitle = signal<String>('');
   final targetLanguage = signal<String>('English');
 
+  // Use a separate signal for the "debounced" or "parsed" text to avoid
+  // heavy computations on every single keystroke if needed.
+  // For now, rawText is direct.
+
   // ── Current lesson configuration (set from CreateLessonPage) ─────────────
   final lessonConfig = signal<LessonConfig?>(null);
 
   // ── Generation pipeline status ────────────────────────────────────────────
   final generationStatus = signal<GenerationStatus?>(null);
   final isGeneratingScript = signal<bool>(false);
+
+  // ── Metrics & Real-time Analysis ─────────────────────────────────────────
+  late final scriptMetrics = computed(() {
+    final text = rawText.value;
+    if (text.isEmpty) return ScriptMetrics.empty();
+
+    final lines = text.split('\n');
+    final statuses = <LineStatus>[];
+    int totalWords = 0;
+    final Map<String, int> sentenceCounts = {};
+    
+    // RegEx for full format: Speaker: [emotion] Text
+    // Required: Speaker: [emotion] and at least one char of dialogue
+
+    // RegEx for missing emotion: Speaker: Text
+    final missingEmotion = RegExp(r'^([^:\n]+):\s*([^\[\n].*)$');
+
+    // Define the strict format regex once to use it everywhere
+    final fullFormat = RegExp(r'^([^:\n]+):\s*\[([^\]\n]+)\]\s*(.+)$');
+
+    for (var line in lines) {
+      final trimmed = line.trim();
+      if (trimmed.isEmpty) {
+        statuses.add(LineStatus.correct);
+        continue;
+      }
+
+      // If it doesn't match the PERFECT format or has stray brackets, it's an ERROR
+      if (_hasStrayBrackets(trimmed) || !fullFormat.hasMatch(trimmed)) {
+        statuses.add(LineStatus.error);
+        continue;
+      }
+
+      // If we reach here, it matches fullFormat
+      statuses.add(LineStatus.correct);
+      final match = fullFormat.firstMatch(trimmed)!;
+      final speaker = match.group(1)!.trim();
+      final dialogue = match.group(3)!.trim();
+      totalWords += _countWords(dialogue);
+      sentenceCounts[speaker] = (sentenceCounts[speaker] ?? 0) + _countSentences(dialogue);
+    }
+
+    return ScriptMetrics(
+      totalWordCount: totalWords,
+      sentenceCountPerSpeaker: sentenceCounts,
+      lineStatuses: statuses,
+      isValid: !statuses.contains(LineStatus.error),
+    );
+  });
+
+  bool _hasStrayBrackets(String text) {
+    // Check if there are brackets that aren't part of a valid [emotion] tag
+    // or if they are unbalanced.
+    int open = 0;
+    for (int i = 0; i < text.length; i++) {
+      if (text[i] == '[') open++;
+      if (text[i] == ']') open--;
+      if (open < 0) return true; // Closing before opening
+    }
+    if (open != 0) return true; // Unbalanced
+
+    // Check for empty brackets []
+    if (text.contains('[]')) return true;
+    
+    return false;
+  }
+
+  // Helper for UI to get status of a specific line text
+  LineStatus getLineStatus(String lineText) {
+    final trimmed = lineText.trim();
+    if (trimmed.isEmpty) return LineStatus.correct;
+
+    if (_hasStrayBrackets(trimmed)) return LineStatus.error;
+
+    final fullFormat = RegExp(r'^([^:\n]+):\s*\[([^\]\n]+)\]\s*(.+)$');
+    // If it matches full format, it's correct. 
+    // Anything else (missing emotion or bad format) is now an Error.
+    if (fullFormat.hasMatch(trimmed)) return LineStatus.correct;
+
+    return LineStatus.error;
+  }
+
+  int _countWords(String text) {
+    if (text.isEmpty) return 0;
+    return text.trim().split(RegExp(r'\s+')).length;
+  }
+
+  int _countSentences(String text) {
+    if (text.isEmpty) return 0;
+    // Split by . ! or ?
+    return text.split(RegExp(r'[.!?]+')).where((s) => s.trim().isNotEmpty).length;
+  }
 
   // ── The generated audio result — set after Isolate stitching ─────────────
   final audioResult = signal<AudioProcessingResult?>(null);

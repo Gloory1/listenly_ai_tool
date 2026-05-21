@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_theme.dart';
+import '../state/script_signals.dart';
 
 class ScriptTextController extends TextEditingController {
   @override
@@ -11,72 +12,96 @@ class ScriptTextController extends TextEditingController {
     final List<TextSpan> children = [];
     final textContent = text;
 
-    // 1. Line-based processing
+    if (textContent.isEmpty) {
+      return TextSpan(style: style, text: textContent);
+    }
+
+    // Process line by line to apply line-level background colors
     final lines = textContent.split('\n');
 
     for (int i = 0; i < lines.length; i++) {
-      final line = lines[i];
-      
-      // Look for the first colon to identify speaker
-      final colonIndex = line.indexOf(':');
-      
-      String lineRemainder = line;
+      final lineText = lines[i];
+      final status = scriptState.getLineStatus(lineText);
 
-      if (colonIndex != -1) {
-        final speakerPart = line.substring(0, colonIndex + 1);
-        children.add(TextSpan(
-          text: speakerPart,
-          style: style?.copyWith(
-            color: AppTheme.primaryColor, 
-            fontWeight: FontWeight.bold,
-          ),
-        ));
-        lineRemainder = line.substring(colonIndex + 1);
+      // Determine background color based on status
+      Color? lineBgColor;
+      TextStyle currentLineStyle = style ?? const TextStyle();
+      
+      if (lineText.trim().isNotEmpty) {
+        switch (status) {
+          case LineStatus.correct:
+            lineBgColor = AppTheme.primaryColor.withAlpha(20);
+            break;
+          case LineStatus.warning:
+            // Warnings are now Errors as per your request
+            lineBgColor = Colors.red.shade900;
+            currentLineStyle = currentLineStyle.copyWith(color: Colors.white);
+            break;
+          case LineStatus.error:
+            // VIBRANT, BOLD RED for errors - Impossible to miss
+            lineBgColor = Colors.red.shade700;
+            currentLineStyle = currentLineStyle.copyWith(
+              color: Colors.white,
+              fontWeight: FontWeight.bold,
+            );
+            break;
+        }
       }
 
-      // 2. Parse emotions globally in the remainder of the line
-      // This handles [emotion] tags anywhere in the text
-      final emotionRegex = RegExp(r'\[([^\]]+)\]');
+      // Inside each line, apply syntax highlighting
+      final combinedRegex = RegExp(
+        r'(^[^:\n]+:)|(\[[^\]\n]+\])',
+        multiLine: false,
+      );
+
       int lastPos = 0;
-      
-      final matches = emotionRegex.allMatches(lineRemainder);
-      
+      final matches = combinedRegex.allMatches(lineText);
+
       for (final match in matches) {
-        // Text before the emotion tag
+        // Text before the match
         if (match.start > lastPos) {
           children.add(TextSpan(
-            text: lineRemainder.substring(lastPos, match.start),
-            style: style,
+            text: lineText.substring(lastPos, match.start),
+            style: currentLineStyle.copyWith(backgroundColor: lineBgColor),
           ));
         }
 
-        final emotionText = match.group(0)!;
-        final content = match.group(1)!;
-        
-        // English/Voice logic check
-        final bool isValid = RegExp(r'^[a-zA-Z\s\p{P}]+$', unicode: true).hasMatch(content);
-
-        children.add(TextSpan(
-          text: emotionText,
-          style: style?.copyWith(
-            color: isValid ? const Color(0xFFFBBF24) : Colors.redAccent, // Amber for valid tags
-            fontWeight: FontWeight.bold,
-            backgroundColor: isValid ? const Color(0xFFFBBF24).withAlpha(30) : Colors.redAccent.withAlpha(30),
-          ),
-        ));
-
+        final matchText = match.group(0)!;
+        if (match.group(1) != null) {
+          // Speaker: part
+          children.add(TextSpan(
+            text: matchText,
+            style: currentLineStyle.copyWith(
+              color: status == LineStatus.error ? Colors.white : AppTheme.primaryColor,
+              fontWeight: FontWeight.bold,
+              backgroundColor: lineBgColor,
+            ),
+          ));
+        } else if (match.group(2) != null) {
+          // [emotion] part
+          children.add(TextSpan(
+            text: matchText,
+            style: currentLineStyle.copyWith(
+              color: status == LineStatus.error ? Colors.white : const Color(0xFFFBBF24),
+              fontWeight: FontWeight.bold,
+              backgroundColor: lineBgColor != null 
+                ? Color.alphaBlend(const Color(0xFFFBBF24).withAlpha(40), lineBgColor)
+                : const Color(0xFFFBBF24).withAlpha(40),
+            ),
+          ));
+        }
         lastPos = match.end;
       }
 
       // Remaining text in line
-      if (lastPos < lineRemainder.length) {
+      if (lastPos < lineText.length) {
         children.add(TextSpan(
-          text: lineRemainder.substring(lastPos),
-          style: style,
+          text: lineText.substring(lastPos),
+          style: currentLineStyle.copyWith(backgroundColor: lineBgColor),
         ));
       }
 
-      // Add newline back (except for the very last line)
+      // Add newline
       if (i < lines.length - 1) {
         children.add(const TextSpan(text: '\n'));
       }

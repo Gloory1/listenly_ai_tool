@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:just_audio/just_audio.dart';
-import 'package:listenly_ai_tool/2_domain/entities/draft.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:signals_flutter/signals_flutter.dart';
 import '../../core/utils/audio_processor.dart';

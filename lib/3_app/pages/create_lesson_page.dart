@@ -281,7 +281,7 @@ class _CreateLessonPageState extends State<CreateLessonPage> {
                 const SizedBox(height: 16),
 
                 DropdownButtonFormField<int>(
-                  value: _selectedLanguageId,
+                  initialValue: _selectedLanguageId,
                   decoration: InputDecoration(
                     labelText: 'Target Language',
                     hintText: metadata.learningLanguages.isEmpty
@@ -310,7 +310,7 @@ class _CreateLessonPageState extends State<CreateLessonPage> {
                     Expanded(
                       flex: 2,
                       child: DropdownButtonFormField<int>(
-                        value: _selectedGenreId,
+                        initialValue: _selectedGenreId,
                         decoration: InputDecoration(
                           labelText: 'Genre',
                           hintText: metadata.genres.isEmpty ? 'Empty' : null,
@@ -330,7 +330,7 @@ class _CreateLessonPageState extends State<CreateLessonPage> {
                     Expanded(
                       flex: 2,
                       child: DropdownButtonFormField<String>(
-                        value: _selectedLessonType,
+                        initialValue: _selectedLessonType,
                         decoration: InputDecoration(
                           labelText: 'Lesson Type',
                           hintText: metadata.lessonTypes.isEmpty
@@ -352,7 +352,7 @@ class _CreateLessonPageState extends State<CreateLessonPage> {
                     Expanded(
                       flex: 1,
                       child: DropdownButtonFormField<int>(
-                        value: _selectedLevelId,
+                        initialValue: _selectedLevelId,
                         decoration: InputDecoration(
                           labelText: 'Difficulty Level',
                           hintText: metadata.levels.isEmpty ? 'Empty' : null,
